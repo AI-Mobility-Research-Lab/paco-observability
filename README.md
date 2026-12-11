@@ -109,3 +109,17 @@ The software is released under the MIT License. See [LICENSE](LICENSE) and
 [CITATION.cff](CITATION.cff). The Harvard Dataverse data retain their own CC BY
 4.0 terms.
 
+
+## T-ITS (ray-cast) reproduction code
+
+The IEEE Transactions on Intelligent Transportation Systems revision of
+PACO, in which onboard visibility is decided by a beam-level ray cast, is
+reproduced from `code/` — see [code/README.md](code/README.md). It is a
+separate level from the v1.0.0 planar release in `scripts/`: the T-ITS
+numbers cannot be reproduced from the v1.0.0 scripts or deposits, and the
+v1.0.0 numbers cannot be reproduced from `code/`. End-to-end recomputation
+needs the institutionally authorized `tracks.parquet` (not in this
+repository; full release requires CUNY approval). Software-only checks
+that need no data: `python code/tests/test_nested_information.py` and
+`python code/tests/test_fov_geometry_independent.py --output-dir
+/tmp/paco-geometry-tests`.

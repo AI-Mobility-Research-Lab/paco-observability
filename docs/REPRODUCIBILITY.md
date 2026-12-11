@@ -32,3 +32,16 @@ require the authorized trajectory input.
 The scripts expose the parameters needed for the reported sensitivity analyses.
 `scripts/run_canonical.sh` records the end-to-end invocation sequence.
 
+
+## T-ITS (ray-cast) reproduction — `code/`
+
+The T-ITS revision replaces planar shadows with a beam-level ray cast as
+the main visibility model. Its entry points, denominators, model scope,
+and validation commands are in `code/reproduction/TITS_REPRODUCTION.txt`
+and `code/README.md`. Headline values: scene-wide observability
+51.8% → 84.0% (120° → 360°), ego conflict-partner 37.4% → 97.8%,
+infrastructure-complementary 16.0% scene-wide and 2.2% for ego partners,
+temporal (2 s) 36.2% → 95.5%. Full recomputation needs the authorized
+`tracks.parquet` plus a generated full-record candidate table
+(161,723 pair-frame rows); see `code/README.md`. The v1.0.0 map above
+does not apply to the T-ITS numbers.
