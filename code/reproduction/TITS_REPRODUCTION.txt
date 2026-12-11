@@ -1,0 +1,158 @@
+T-ITS information-attribution reproduction
+
+Run from an isolated source checkout using the user's authorized private inputs:
+
+  python code/reproduction/screen_candidates.py --tracks /private/tracks.parquet --out /private/candidates_full_record.parquet
+  bash code/reproduction/run_tits.sh /private/tracks.parquet /private/candidates_full_record.parquet /external/results 12 1 40795
+
+The output directory must be outside the source checkout. The pinned dataset
+contains 481,902 object-frame detections, 40,793 frames with detections, and 6,782
+track IDs. The full-record candidate table has 161,723 pair-frame rows in frames
+2–40794. The last two arguments of run_tits.sh give the frame interval covered by
+the candidate table; without them the script assumes the originally screened
+interval, frames 6001–8000, and checks that interval's pinned population.
+
+Candidate screening
+
+screen_candidates.py applies the roadside pipeline's distance-or-CPA rule to every
+unordered pair of tracked objects in a frame: approaching pairs whose buffered
+separation now, or at the closest point of approach within 0–3 s, is at most 1.5 m
+(0.3 m radius buffer, 0.1 s frame period, |minimum separation| at most 5 m).
+Given the original screening input for frames 6001–8000, it reproduces the original
+5,985-row candidate table key for key (--compare ORIGINAL.parquet). Velocities are
+backward differences, so a table screened from a frame subset differs from the
+full-record table in the first frames of that subset.
+No dataset is downloaded or uploaded. Private frame/track outputs must not be
+included in the public aggregate release.
+
+Geometry correction
+
+SensorConfig.theta_bins now means bins over the FULL CIRCLE, independent of FoV.
+The default 1,080 bins give a common 1/3-degree lattice aligned with ego heading.
+The occlusion map retains all reference car/truck blockers regardless of whether
+their centers pass the target FoV/range filter. Expanding only target FoV/range,
+while holding pose, offsets, near-blind radius, angular lattice and blocker classes
+fixed, is therefore nested. Changing heading or resolution is a different
+configuration and has no general nesting guarantee. Center-range ordering,
+nearest-corner blocker range and the 0.5 m blocking margin are unchanged.
+
+Information-attribution API
+
+code/simulation/information_attribution.py implements the disjoint categories:
+  B; U minus B; I minus (B union U); R minus (B union U union I).
+For arbitrary nonnested configurations, it separately reports B minus U (loss).
+The net upgrade increment equals gain minus loss. Optional nonnegative weights
+must use identical reference support across all configurations. Empty reference
+rates are undefined (None), not zero. Replacement cooperation U union I and
+baseline-retained cooperation B union U union I are reported separately; the
+partition sums to the latter availability. In a nonnested replacement, I can also
+recover B minus U, so its marginal gain is not the disjoint partition category.
+Task lifting supports monotone AND and OR predicates over nonempty task units.
+Apply the predicate AFTER object-level union. An AND task {a,b} can be jointly
+completed by U={a}, I={b}, even when neither source completes the task alone.
+cooperative_task_information explicitly reports this joint-only completion.
+
+The empirical study uses nested baseline/upgrade sets and I=R, with ideal transfer
+of the accepted roadside reference. Consequently, loss and unobserved are zero.
+The infrastructure-complementary quantity is conditional on these candidate
+onboard configurations; it is not an invariant irreducible perception deficit.
+
+Outputs and weighting
+
+information_attribution.json contains the seven task rows with exact B/U/gain/
+residual values, sample support, denominators and count totals. Scene, nearby and
+conflict-zone values average per-configuration ratios. Nearby means within 15 m
+of the sensor, not the ego center. Conflict-zone membership is within 20 m of
+(7.5,8.0). Empty scopes are omitted with the same support in both configurations.
+Third-party candidate tasks pool pair-frame-pose units; ego-partner tasks pool
+eligible ordered ego-partner frames. Temporal availability averages complete
+ordered perspectives with identical 20-sample, 2 s windows before the earliest
+observed minimum-separation anchor. Candidate selection is not verified danger;
+retrospective anchors are not collision deadlines.
+
+sensitivity_summary.csv uses 800 evenly indexed frames and 60 poses, with the
+same nonempty per-configuration averaging. vertical_rerun.json and
+confidence_rerun.json pool the 566,880 object-frame-pose memberships in that sample.
+Those pooled values must not be represented as the primary full-record estimator.
+The vertical correction is a first-order test against the nearest planar blocker,
+not a general 3D ray tracer. angular_resolution_sensitivity.json compares a common
+1-degree, 1/3-degree and 1/6-degree lattice on the matched 800-frame sample.
+
+spatial_class_variation.json uses that identical 800-frame sample. Its road-user
+class rates pool object-frame-pose memberships, while its approach and fixed-pose
+rates average nonempty configuration ratios. Blocker diagnostics count the stored
+nearest planar blocker once per frame-pose/FoV when it hides at least one eligible
+target. Mean shadow size divides attributed occluded targets by these occurrences;
+it is descriptive, not a causal class effect or physical obstruction-area estimate.
+
+The paired and sensitivity parquet tables, private_grid and private_temporal are
+working evidence, excluded from the aggregate result manifest. The public JSON
+and CSV contain no individual object identifiers. TITS_RESULT_MANIFEST.json
+records aggregate hashes and the primary input/code provenance. Check
+information_attribution.json and the temporal design/provenance objects for
+precise sample definitions, input hashes and implementation hashes.
+
+Sampling uncertainty
+
+bootstrap_tits_uncertainty.py writes uncertainty.json: 95% percentile intervals from
+a circular moving-block bootstrap over frames (30, 60, 120 and 240 s blocks; 120 s is
+the reference; 5,000 replicates; fixed seed), a pair-cluster bootstrap for the
+vehicle-perspective tasks, the same tasks in consecutive 200 s windows, and the ego
+conflict-partner task on stricter candidate subsets. The intervals describe temporal
+sampling variability within one recording at one site. They exclude site-to-site
+variation, detection or tracking error, and visibility-model error. The PET
+cross-check in ego_near_miss_observability.json always uses frames 6001–8000.
+
+Main visibility model: beam-level ray cast
+
+The manuscript reports the information objectives with a beam-level ray cast as the
+visibility model; the planar-shadow analysis above is the comparison level.
+compute_raycast_objectives.py needs Open3D (requirements-model-checks.txt) and the
+outputs of run_tits.sh for the same tracks and candidates:
+
+  python code/simulation/compute_raycast_objectives.py grid --check-planar <common>
+  python code/simulation/compute_raycast_objectives.py partner --check-planar <common>
+  python code/simulation/compute_raycast_objectives.py summarize <common>
+  python code/simulation/compute_raycast_objectives.py sweep <common>
+  python code/simulation/compute_raycast_supplement.py vehicles|sample|selection|summarize <paths>
+  python code/reproduction/build_tits_raycast_tables.py --objectives raycast_objectives.json \
+      --sweep raycast_sample_sensitivity.json --supplement raycast_supplement.json --out-dir .
+
+<common> is --tracks, --candidates, --analysis-dir, --out-dir and --private-dir. The
+private directory receives per-frame tables with track identifiers and must not be
+published. summarize writes raycast_objectives.json, information_attribution_raycast.json
+(read by generate_tits_attribution.py) and temporal/*.csv (read by the temporal figure);
+sweep writes raycast_sample_sensitivity.json. With --check-planar the planar rule runs
+through the same code path and must reproduce paired_per_configuration.parquet and the
+private temporal tables exactly; build_tits_raycast_tables.py refuses inputs for which
+it did not, and it asserts every qualitative statement the text makes about the numbers.
+compute_raycast_supplement.py repeats the supplementary breakdowns of the planar
+analysis with the same ray cast: recorded vehicles as ego, field of view,
+detector-score threshold and road-user class on the 800-frame sample, the
+crossing-time selection, and (from the private tables of the main ray-cast run)
+the grid-pose exclusions and the additional temporal cohorts. It writes
+raycast_supplement.json and records, for each analysis, whether the planar rule
+in the same code path reproduced the published planar aggregate.
+generate_tits_model_checks.py --objectives raycast_objectives.json --dataset <V2X-Real
+summary> renders Fig. 5; generate_tits_sensitivity_temporal.py <planar results>
+--temporal-directory <ray-cast output> renders Fig. 4 from the ray cast.
+
+Validation commands
+
+  python code/tests/test_nested_information.py
+  python code/tests/test_fov_geometry_independent.py --output-dir /external/geometry-tests
+  python code/simulation/compute_behavioral_observability.py --self-test
+  python code/reproduction/verify_tits_nesting.py --tracks /private/tracks.parquet --output /external/direct_geometry_replay.json
+
+The independent geometry oracle retains the study's center-order and nearest-
+corner approximation; it tests angular geometry, not full physical fidelity.
+Random oracle scenes omit boundary quantization and sensor-inside-box ambiguity.
+Separate nested tests include FoV/wrap/near-blind boundaries and invalid limits.
+The full-grid footprint/clearance sensitivities quantify hypothetical poses that
+intersect detected vehicle boxes, rather than silently deleting them.
+
+Historical NPJ values must not be copied into T-ITS plots. The 26 October rerun
+changes full-record surround observability from approximately 0.60956 to 0.61628;
+the baseline remains 0.36508833. Thus the whole-percent headline is 37% to 62%.
+All current manuscript numbers should be read from the new aggregate JSON/CSV.
+The historical Part C run_canonical.sh is not this T-ITS reproduction entrypoint.
