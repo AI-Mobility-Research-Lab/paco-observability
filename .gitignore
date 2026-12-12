@@ -16,3 +16,6 @@ outputs/*
 figures/*
 !figures/.gitkeep
 
+
+# Lean build artifacts
+.lake/

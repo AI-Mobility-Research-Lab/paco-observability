@@ -1,0 +1,11 @@
+name = "paco-lean"
+version = "0.1.0"
+defaultTargets = ["Paco"]
+
+[[lean_lib]]
+name = "Paco"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.22.0"
